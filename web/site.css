@@ -536,7 +536,8 @@ input[type="checkbox"] {
 .nodeTop strong {
   font-size: 16px;
 }
-.nodeTop em {
+.nodeTop em,
+.self-breed {
   font-size: 12px;
   font-weight: 600;
   font-style: normal;
@@ -544,6 +545,13 @@ input[type="checkbox"] {
   border-radius: 6px;
   color: var(--gold);
   background: var(--goldSoft);
+}
+.self-breed {
+  display: inline-block;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--mint);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 em.k1 {
   background: var(--mint);

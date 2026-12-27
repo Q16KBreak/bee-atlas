@@ -312,6 +312,24 @@ combs = collections.defaultdict(set)
 spins = []
 
 
+# Productive Bees 13.14: these built-in classes override canSelfBreed().
+no_self_breed = {
+    P + name + "_bee"
+    for name in ("cupid", "farmer", "hoarder", "lumber", "quarry", "rancher")
+}
+
+
+def can_self_breed(b):
+    if b == "minecraft:bee":
+        return True
+    if not setting("allowBeeBreeding", True):
+        return False
+    if b in defs:
+        # BeeCreator defaults to true when the definition omits selfbreed.
+        return defs[b].get("selfbreed", True) is True
+    return b.startswith(P) and b.endswith("_bee") and b not in no_self_breed
+
+
 def node(b):
     if b not in book:
         a = defs.get(b, {})
@@ -327,6 +345,7 @@ def node(b):
             "name": bee_name(b),
             "color": a.get("primaryColor", "#f3b334"),
             "food": material(a.get("breedingItem", "#minecraft:flowers")),
+            "selfBreed": can_self_breed(b),
             "feed": a.get("breedingItemCount", 1),
             "flower": material(flower) if flower else "",
             "hint": lang.get(key, lang.get(key + "_bee", "")),

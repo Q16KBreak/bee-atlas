@@ -6,6 +6,7 @@ const { bees, warnings } = JSON.parse(
 assert.deepEqual(warnings, []);
 assert(Object.keys(bees).length > 0, "没有解析到蜜蜂");
 for (const k of Object.keys(bees)) {
+  assert.equal(typeof bees[k].selfBreed, "boolean", k);
   const result = plan(bees, k, 3);
   assert.equal(result.steps.at(-1), k);
   for (const v of Object.values(result.materials))

@@ -241,8 +241,12 @@ function render() {
       dup = seen.has(k),
       closed = fold.has(k);
     seen.add(k);
+    const badge =
+      tab === "tree" && b.selfBreed
+        ? '<span class="self-breed" title="两只同种蜜蜂可繁殖出同种后代，路线用量不计扩群。">种内繁殖</span>'
+        : "";
     if (dup)
-      return `<div class="ref">↳ ${name(k)} · ${edge.role} × ${fmt(edge.count)} · ${step ? "已合并至步骤 " + step : "蜂库已有"}</div>`;
+      return `<div class="ref">↳ ${name(k)} ${badge} · ${edge.role} × ${fmt(edge.count)} · ${step ? "已合并至步骤 " + step : "蜂库已有"}</div>`;
     const more = tab === "tree" && children.length > 0;
     const dep = children
       .map(
@@ -284,7 +288,7 @@ function render() {
       b.routes.length > 1
         ? `<select data-opt="${id}" aria-label="切换${name(k)}配方">${b.routes.map((x, i) => `<option value="${esc(x.id)}" ${x.id === r.id ? "selected" : ""}>${i + 1} · ${esc(x.kind)} ${x.gear.map(esc).join(" / ") || x.deps.map((d) => name(d[0])).join(" + ")}</option>`).join("")}</select>`
         : "";
-    return `<div class="node ${done ? "done" : ""}"><div class="nodeTop">${more ? `<button class="fold" data-fold="${id}" aria-label="折叠或展开">${closed ? "＋" : "−"}</button>` : ""}${check(k, total)}${icon(k, 35)}<strong>${name(k)}</strong>${done ? '<em class="k1">已完成</em>' : kind(r)}<div class="spacer"></div><b>${done ? "已有 " + fmt(have) : "缺 " + fmt(left) + " 只"}</b></div>
+    return `<div class="node ${done ? "done" : ""}"><div class="nodeTop">${more ? `<button class="fold" data-fold="${id}" aria-label="折叠或展开">${closed ? "＋" : "−"}</button>` : ""}${check(k, total)}${icon(k, 35)}<strong>${name(k)}</strong>${done ? '<em class="k1">已完成</em>' : kind(r)}${badge}<div class="spacer"></div><b>${done ? "已有 " + fmt(have) : "缺 " + fmt(left) + " 只"}</b></div>
   ${done ? "" : `<div class="info"><div class="meta">步骤 ${step} · ${r.kind === "特殊" ? "特殊获取" : fmt(times) + " 次"}${have ? " · 已有 " + fmt(have) + " / " + fmt(total) : ""}${consume && keep ? " · 另留种 " + keep + " 只" : ""}${edge && edge.role === "制蛋" ? " · 用于制蛋" : ""}</div>${info.join("　·　")}${alt}</div>`}
   <details><summary>${done ? "调整数量" : "库存与配方详情"}</summary><label>已有 <input type="number" min="0" max="999999999" data-stock="${id}" value="${have}"> 只</label>${feeds}${matrix}<p>${esc(b.hint)} ${b.flower ? "采蜜条件：" + esc(b.flower) : ""}</p><code>${esc(r.id)}</code></details></div>${more && !closed ? `<div class="branch">${children.map((e) => row(e.k, e)).join("")}</div>` : ""}`;
   }

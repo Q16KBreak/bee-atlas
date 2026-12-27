@@ -421,8 +421,103 @@ form {
   background: var(--surface);
 }
 .target {
-  margin: 0 3px 20px;
+  margin: 0 3px 12px;
   gap: 14px;
+}
+.modes,
+.inventory,
+.inventory label,
+.line-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.modes,
+.inventory {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.modes {
+  margin: 0 0 18px;
+}
+.modes .tabs {
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+.modes .tabs .on {
+  background: #22654f;
+  color: white;
+  text-decoration: none;
+}
+.modes button:disabled {
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+.inventory {
+  padding: 8px 0;
+  font-size: 14px;
+}
+.inventory input[type="number"] {
+  width: 78px;
+}
+.line-check {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.nodeTop .line-check {
+  order: 1;
+}
+.nodeTop b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.production .line span {
+  flex: 1;
+}
+.production .line small {
+  display: block;
+}
+.seed,
+.demand {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.demand {
+  margin-top: 8px;
+}
+.stock-row {
+  border-bottom: 1px solid var(--line);
+  padding-block: 8px;
+}
+#stock-search {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--control);
+  padding: 9px;
+  background: var(--surface);
+}
+#stock-list {
+  max-height: 48vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 600px) {
+  .modes .tabs {
+    flex: 1 1 240px;
+  }
+  .modes .tabs button {
+    flex: 1;
+    padding-inline: 4px;
+  }
+  .inventory {
+    gap: 6px;
+  }
+  .seed {
+    margin-left: auto;
+  }
 }
 .avatar {
   background: var(--surface);
@@ -523,8 +618,10 @@ dialog {
 .nodeTop b,
 .line b {
   font-size: 14px;
-  white-space: nowrap;
   color: var(--green);
+}
+.line b {
+  white-space: nowrap;
 }
 input[type="checkbox"] {
   margin: 0;
@@ -725,7 +822,18 @@ dialog::backdrop {
   border-radius: 12px;
   z-index: 10;
 }
+#show-resources {
+  display: none;
+}
 @media (max-width: 850px) {
+  #show-resources {
+    display: block;
+    width: 100%;
+    background: var(--mint);
+    color: var(--accent);
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
   .grid {
     grid-template-columns: 100%;
   }

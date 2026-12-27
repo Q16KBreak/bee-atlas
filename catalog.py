@@ -516,7 +516,7 @@ for rid, r in recipes.items():
         for v in ins:
             n = v.get("count", 1) if isinstance(v, dict) else 1
             if egg(v):
-                dep(egg(v), 4 * n, "制蛋")
+                dep(egg(v), n, "蜂蛋")
             elif isinstance(v, dict) and v.get("consume") is False:
                 route["gear"].append(material(v))
             else:

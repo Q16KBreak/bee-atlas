@@ -28,7 +28,14 @@ let book,
   fold = new Set(),
   timer;
 const key = "bee-atlas-v1";
-let state = { stock: {}, past: [], choice: {} };
+let state = {
+  stock: {},
+  eggStock: {},
+  lines: {},
+  goal: "manual",
+  past: [],
+  choice: {},
+};
 try {
   Object.assign(state, JSON.parse(localStorage.getItem(key)) || {});
 } catch {}
@@ -115,14 +122,15 @@ function search() {
       .join("") ||
     '<p role="option" aria-disabled="true">没有找到匹配项。试试简短名称，例如「铁」「末影」。</p>';
 }
-function go(k, n = 1) {
+function go(k, n = 1, goal = state.goal) {
   if (!book[k]) return;
+  state.goal = goal === "line" && !book[k].selfBreed ? "eggs" : goal;
   root = k;
   qty = Math.max(1, num(n, 9999));
-  state.past = [{ k, n: qty }, ...state.past.filter((a) => a.k !== k)].slice(
-    0,
-    200,
-  );
+  state.past = [
+    { k, n: qty, goal: state.goal },
+    ...state.past.filter((a) => a.k !== k),
+  ].slice(0, 200);
   fold.clear();
   save();
   $("#panel").close();
@@ -130,10 +138,10 @@ function go(k, n = 1) {
   closeMatches();
   render();
 }
-function setStock(k, v) {
+function setStock(k, v, store = state.stock) {
   v = num(v);
-  if (v) state.stock[k] = v;
-  else delete state.stock[k];
+  if (v) store[k] = v;
+  else delete store[k];
   save();
   render();
 }
@@ -148,6 +156,56 @@ const list = (items) =>
     .join("");
 function check(k, total) {
   return `<input aria-label="已完成 ${name(k)}" type="checkbox" data-done="${esc(k)}" data-total="${total}" ${(state.stock[k] || 0) >= total ? "checked" : ""}>`;
+}
+function inventory(k, showLine = true) {
+  const input = (field, store, unit) =>
+    `<label>${unit} <input type="number" min="0" max="999999999" aria-label="${name(k)}${unit}库存" data-${field}="${esc(k)}" value="${store[k] || 0}"></label>`;
+  return `<div class="inventory">${input("stock", state.stock, "活蜂")}${input("egg", state.eggStock, "蜂蛋")}${!showLine ? "" : book[k].selfBreed ? lineCheck(k) : "<small>无种内繁殖</small>"}</div>`;
+}
+function lineCheck(k) {
+  return `<label class="line-check"><input type="checkbox" data-line="${esc(k)}" aria-label="${name(k)}已自动化" ${state.lines[k] ? "checked" : ""}>已自动化</label>`;
+}
+function eggCheck(k, n) {
+  return `<input type="checkbox" aria-label="已备齐${name(k)}蛋" data-egg-done="${esc(k)}" data-total="${n}" ${(state.eggStock[k] || 0) >= n ? "checked" : ""}>`;
+}
+function automationSummary() {
+  const { rows, eggs, setup } = report;
+  const orders = Object.entries(eggs)
+    .map(([k, n]) => {
+      const a = rows[k];
+      const source = !a.missing
+        ? "库存足够"
+        : a.ready
+          ? "产线取蛋"
+          : a.line
+            ? "建线后取蛋"
+            : a.direct
+              ? "直接合成"
+              : "手工制蛋";
+      return `<div class="line">${eggCheck(k, n)}<span>${name(k)}蛋 × ${fmt(n)}<small>${source} · 已有 ${fmt(n - a.missing)}</small></span><b>${a.missing ? (a.ready ? "取 " : "缺 ") + fmt(a.missing) : "已齐"}</b></div>`;
+    })
+    .join("");
+  const tasks = setup
+    .map(
+      (k) =>
+        `<div class="line"><span>${name(k)}<small>${rows[k].left ? "补种蜂 " + rows[k].left + " 只" : rows[k].hatch ? "孵化库存蛋 × " + rows[k].hatch : "种蜂已齐"}</small></span>${lineCheck(k)}</div>`,
+    )
+    .join("");
+  return `<div class="production">${orders ? "<h4>所需成品蛋 · 配方输入</h4>" + orders : ""}${tasks ? "<h4>待建立产线 · " + setup.length + "</h4>" + tasks : ""}</div>`;
+}
+function action(row) {
+  if (row.ready)
+    return row.missing ? `产线取蛋 × ${fmt(row.missing)}` : "产线已就绪";
+  const parts = [];
+  if (row.hatch) parts.push(`孵化库存蛋 × ${fmt(row.hatch)}`);
+  if (row.left)
+    parts.push(`${row.line ? "补种蜂" : "补活蜂"} ${fmt(row.left)} 只`);
+  if (row.line) parts.push("建立产线");
+  if (row.missing)
+    parts.push(
+      `${row.line ? "取蛋" : row.direct ? "直接获取" : "手工制蛋"} × ${fmt(row.missing)}`,
+    );
+  return parts.join(" · ") || "库存足够";
 }
 const donors = [
   [
@@ -213,14 +271,19 @@ function traitGuide() {
     }
   };
   if (mobile) $(".grid").before(card);
+  else if (report.auto) $("aside section").after(card);
   else $("aside").prepend(card);
 }
 function render() {
   const focused = document.activeElement;
   const target = $("#view").contains(focused) ? focused : null;
-  report = plan(book, root, qty, state.stock, state.choice);
-  const { rows, steps, materials, gear, eggs } = report;
-  $("#stored").textContent = Object.keys(state.stock).length;
+  report = plan(book, root, qty, state.stock, state.choice, state);
+  const { rows, steps, materials, gear, eggs, auto, building } = report;
+  $("#stored").textContent = new Set([
+    ...Object.keys(state.stock),
+    ...Object.keys(state.eggStock),
+    ...Object.keys(state.lines),
+  ]).size;
   const seen = new Set();
   function row(k, edge = null) {
     const {
@@ -237,21 +300,44 @@ function render() {
     } = rows[k];
     const id = esc(k),
       b = book[k],
-      done = !left,
+      done = !rows[k].pending,
       dup = seen.has(k),
       closed = fold.has(k);
+    const item = rows[k];
+    const mark =
+      auto && item.line
+        ? lineCheck(k)
+        : auto && item.requested
+          ? eggCheck(k, item.requested)
+          : check(k, total);
+    const demand =
+      auto && item.requested
+        ? '<div class="demand">' +
+          name(k) +
+          "蛋 × " +
+          fmt(item.requested) +
+          " · 库存抵扣 " +
+          fmt(item.requested - item.missing) +
+          (item.missing
+            ? " · " +
+              (item.ready ? "产线取蛋" : "待备") +
+              " " +
+              fmt(item.missing)
+            : "") +
+          "</div>"
+        : "";
     seen.add(k);
     const badge =
       tab === "tree" && b.selfBreed
         ? '<span class="self-breed" title="两只同种蜜蜂可繁殖出同种后代，路线用量不计扩群。">种内繁殖</span>'
         : "";
     if (dup)
-      return `<div class="ref">↳ ${name(k)} ${badge} · ${edge.role} × ${fmt(edge.count)} · ${step ? "已合并至步骤 " + step : "蜂库已有"}</div>`;
+      return `<div class="ref">↳ ${name(k)} ${badge} · ${edge.role} × ${fmt(edge.count)} · ${step ? "已合并至步骤 " + step : item.ready ? "已自动化" : "蜂库已有"}</div>`;
     const more = tab === "tree" && children.length > 0;
     const dep = children
       .map(
         ({ role, count, k }) =>
-          `${name(k)}${role === "制蛋" ? "蛋 × " + fmt(count / 4) + "（" + fmt(count) + " 只）" : " × " + fmt(count) + " · " + role}`,
+          `${name(k)}${role === "蜂蛋" ? "蛋 × " + fmt(count) + (auto ? "" : "（" + fmt(count * 4) + " 只）") : " × " + fmt(count) + " · " + role}`,
       )
       .join(" ＋ ");
     const info = [
@@ -288,18 +374,31 @@ function render() {
       b.routes.length > 1
         ? `<select data-opt="${id}" aria-label="切换${name(k)}配方">${b.routes.map((x, i) => `<option value="${esc(x.id)}" ${x.id === r.id ? "selected" : ""}>${i + 1} · ${esc(x.kind)} ${x.gear.map(esc).join(" / ") || x.deps.map((d) => name(d[0])).join(" + ")}</option>`).join("")}</select>`
         : "";
-    return `<div class="node ${done ? "done" : ""}"><div class="nodeTop">${more ? `<button class="fold" data-fold="${id}" aria-label="折叠或展开">${closed ? "＋" : "−"}</button>` : ""}${check(k, total)}${icon(k, 35)}<strong>${name(k)}</strong>${done ? '<em class="k1">已完成</em>' : kind(r)}${badge}<div class="spacer"></div><b>${done ? "已有 " + fmt(have) : "缺 " + fmt(left) + " 只"}</b></div>
-  ${done ? "" : `<div class="info"><div class="meta">步骤 ${step} · ${r.kind === "特殊" ? "特殊获取" : fmt(times) + " 次"}${have ? " · 已有 " + fmt(have) + " / " + fmt(total) : ""}${consume && keep ? " · 另留种 " + keep + " 只" : ""}${edge && edge.role === "制蛋" ? " · 用于制蛋" : ""}</div>${info.join("　·　")}${alt}</div>`}
-  <details><summary>${done ? "调整数量" : "库存与配方详情"}</summary><label>已有 <input type="number" min="0" max="999999999" data-stock="${id}" value="${have}"> 只</label>${feeds}${matrix}<p>${esc(b.hint)} ${b.flower ? "采蜜条件：" + esc(b.flower) : ""}</p><code>${esc(r.id)}</code></details></div>${more && !closed ? `<div class="branch">${children.map((e) => row(e.k, e)).join("")}</div>` : ""}`;
+    return `<div class="node ${done ? "done" : ""}"><div class="nodeTop">${more ? `<button class="fold" data-fold="${id}" aria-label="折叠或展开">${closed ? "＋" : "−"}</button>` : ""}${mark}${icon(k, 35)}<strong>${name(k)}</strong>${done ? (item.ready ? "" : '<em class="k1">已完成</em>') : times ? kind(r) : ""}${badge}<div class="spacer"></div><b>${auto ? action(item) : done ? "已有 " + fmt(have) : "缺 " + fmt(left) + " 只"}</b></div>${demand}
+  ${done ? "" : `<div class="info"><div class="meta">步骤 ${step} · ${!times ? "无需新配方" : r.kind === "特殊" ? "特殊获取" : fmt(times) + " 次"}${have && total ? " · 已有 " + fmt(have) + " / " + fmt(total) : ""}${consume && keep ? " · 另留种 " + keep + " 只" : ""}${item.line ? " · 留种 2 只" : item.convert ? " · 制蛋消耗 " + fmt(item.convert) + " 只" : !auto && edge?.role === "蜂蛋" ? " · 用于制蛋" : ""}</div>${times ? info.join("　·　") + alt : ""}</div>`}
+  <details><summary>${done ? "调整数量" : "库存与配方详情"}</summary>${inventory(k, !item.line)}${feeds}${matrix}<p>${esc(b.hint)} ${b.flower ? "采蜜条件：" + esc(b.flower) : ""}</p><code>${esc(r.id)}</code></details></div>${more && !closed ? `<div class="branch">${children.map((e) => row(e.k, e)).join("")}</div>` : ""}`;
   }
   const title = book[root];
   const products = goods(root);
+  const modeButton = (v, label, on, disabled = false) =>
+    `<button data-mode="${v}" class="${on ? "on" : ""}" aria-pressed="${on}" ${disabled ? "disabled" : ""}>${label}</button>`;
+  const modes = `<div class="modes"><div class="tabs" role="group" aria-label="计算模式">${modeButton("manual", "手工制作", !auto)}${modeButton("auto", "自动化生产", auto)}</div>${auto ? `<div class="tabs" role="group" aria-label="自动化目标">${modeButton("eggs", "获取成品蛋", !building)}${modeButton("line", "建立产线", building, !title.selfBreed)}</div>${!title.selfBreed ? "<small>该蜂不支持种内繁殖，仅可获取成品蛋。</small>" : ""}` : ""}</div>`;
+  const quantity = building
+    ? '<b class="seed">建线目标 · 2 只种蜂</b>'
+    : `<div class="quantity">${auto ? "目标蛋数" : "目标只数"} <div><button data-adjust="-1" aria-label="减少">−</button><input aria-label="${auto ? "目标蜂蛋数量" : "目标蜜蜂数量"}" type="number" id="qty" value="${qty}" min="1" max="9999"><button data-adjust="1" aria-label="增加">＋</button></div></div>`;
   $("#view").innerHTML =
-    `<div class="target"><div class="avatar">${icon(root, 54)}</div><div><h2>${name(root)}</h2><div class="muted">${esc(products[0]?.[0] || "基础蜂 / 功能蜂")} · ${esc(root)}</div></div><div class="spacer"></div><div class="quantity">目标只数 <div><button data-adjust="-1" aria-label="减少">−</button><input aria-label="目标蜜蜂数量" type="number" id="qty" value="${qty}" min="1" max="9999"><button data-adjust="1" aria-label="增加">＋</button></div></div></div>
- <div class="grid"><section class="card"><div class="bar"><div class="tabs"><button class="${tab === "tree" ? "on" : ""}" data-tab="tree">族谱树</button><button class="${tab === "steps" ? "on" : ""}" data-tab="steps">从头制作</button></div><span class="muted">${steps.length} 步待完成</span></div><p class="hint">${tab === "tree" ? "从成品追溯来源，勾选已有蜜蜂可收起分支。" : "从第 1 步开始，重复用到的亲本只需准备一次。"}</p><div class="tree">${tab === "tree" || !steps.length ? row(root) : steps.map((k) => row(k)).join("")}</div></section>
- <aside><section class="card"><div class="bar"><h3>待备资源</h3><button id="copy">复制清单</button></div>${steps.length ? "" : "<p>目标已完成，蜂库数量足够。</p>"}${list(materials) || (!steps.length ? "" : "<p>无已知定量耗材，请看特殊来源。</p>")}${Object.keys(eggs).length ? "<h4>中间蜂蛋 · 已按 4 只折算</h4>" + list(Object.fromEntries(Object.entries(eggs).map(([k, n]) => [book[k].name + "蛋", n]))) : ""}${gear.length ? '<h4>需准备 · 可复用</h4><div class="chips">' + gear.map((v) => "<span>" + esc(v) + "</span>").join("") + "</div>" : ""}<p class="hint">只按成功次数统计，不含失败损耗。斜线分隔的同类材料任选其一。</p></section>
+    `<div class="target"><div class="avatar">${icon(root, 54)}</div><div><h2>${name(root)}</h2><div class="muted">${esc(products[0]?.[0] || "基础蜂 / 功能蜂")} · ${esc(root)}</div></div><div class="spacer"></div>${quantity}</div>${modes}
+ <div class="grid"><section class="card"><div class="bar"><div class="tabs"><button class="${tab === "tree" ? "on" : ""}" data-tab="tree">族谱树</button><button class="${tab === "steps" ? "on" : ""}" data-tab="steps">从头制作</button></div><span class="muted">${steps.length} 步待完成</span></div><p class="hint">${auto ? "每条产线留种 2 只。勾选已自动化可收起上游；蛋库存与活蜂分开扣减。" : tab === "tree" ? "从成品追溯来源，勾选已有蜜蜂可收起分支。" : "从第 1 步开始，重复用到的亲本只需准备一次。"}</p><div class="tree">${tab === "tree" || !steps.length ? row(root) : steps.map((k) => row(k)).join("")}</div></section>
+ <aside><section class="card"><div class="bar"><h3>待备资源</h3><button id="copy">复制清单</button></div>${auto ? automationSummary() : ""}${steps.length ? "" : report.rows[root].ready && report.rows[root].missing ? "<p>产线已就绪，按需取蛋。</p>" : "<p>目标已完成。</p>"}${auto && Object.keys(materials).length ? "<h4>消耗材料</h4>" : ""}${list(materials) || (!steps.length || auto ? "" : "<p>无已知定量耗材，请看特殊来源。</p>")}${!auto && Object.keys(eggs).length ? "<h4>中间蜂蛋 · 已按 4 只折算</h4>" + list(Object.fromEntries(Object.entries(eggs).map(([k, n]) => [book[k].name + "蛋", n]))) : ""}${gear.length ? '<h4>需准备 · 可复用</h4><div class="chips">' + gear.map((v) => "<span>" + esc(v) + "</span>").join("") + "</div>" : ""}<p class="hint">只按成功次数统计，不含失败损耗。斜线分隔的同类材料任选其一。</p></section>
  <section class="card"><h3>采蜜与产物</h3><p>${title.flower ? "采蜜条件：" + esc(title.flower) : "未指定采蜜方块，请参考游戏内说明。"}</p>${products.map(([x, m, n, p]) => `<div class="line"><span>${esc(x)}${n !== 1 ? " × " + fmt(n) : ""}</span><small>${esc(m)} · ${pct(p)}</small></div>`).join("")}<p class="hint">${esc(title.hint)}</p></section><button id="rules">查看计算规则与限制 →</button></aside></div>`;
   traitGuide();
+  if (auto) {
+    const jump = document.createElement("button");
+    jump.id = "show-resources";
+    jump.textContent = `查看待备资源 · ${Object.keys(eggs).length} 种配方用蛋 · ${report.setup.length} 条待建产线 ↓`;
+    jump.onclick = () => $("#copy").focus();
+    $(".modes").after(jump);
+  }
   for (const button of document.querySelectorAll("[data-tab]"))
     button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
   for (const button of document.querySelectorAll("[data-fold]"))
@@ -309,6 +408,10 @@ function render() {
     );
   if (target) {
     const attr = [
+      "data-mode",
+      "data-line",
+      "data-egg",
+      "data-egg-done",
       "data-tab",
       "data-fold",
       "data-done",
@@ -321,7 +424,8 @@ function render() {
       const next = $("#view").querySelector(
         `[${attr}="${CSS.escape(target.getAttribute(attr))}"]`,
       );
-      if (next?.closest("details")) next.closest("details").open = true;
+      if (next?.closest("details") && target.closest("details"))
+        next.closest("details").open = true;
       (next || $(".tabs .on")).focus({ preventScroll: true });
     }
   }
@@ -343,24 +447,39 @@ function panel(mode) {
   }[mode];
   if (mode === "help")
     drawer.innerHTML =
-      "<p>数量指目标蜜蜂只数，不是产物件数。默认按异种繁殖 → 喂养转换 → 蜂蛋 → 特殊来源选择。可切换配方；循环依赖会尝试其他路径。</p><p>每次繁殖按两只亲本各喂一次，默认按花估算，有专用饲料时优先计入。亲本和协作蜂跨步骤复用并保留一只。喂养消耗原蜂。所有输入蜂蛋按每蛋消耗 4 只对应蜂折算，不额外计算制蛋设备和辅料。</p><p>勾选表示已有该步骤所需的总数。蜂库在此浏览器的不同查询间共享，不会自动扣除游戏中消耗的蜂，请手动校正。取消勾选会将该种数量清零。</p><p>仅按成功次数计。巢、机器、采蜜条件单列，不含建造成本。诱集未指定诱饵时按蜜蜂小食估算。特殊机制、空岛可达性、动态脚本与未解析材料请核对 JEI。</p>";
-  else {
-    const history = mode === "history",
-      a = history
-        ? state.past
-        : Object.entries(state.stock).map(([k, n]) => ({ k, n }));
+      "<p>手工模式以活蜂为目标。自动化模式可选择成品蛋或建立产线。成品蛋优先直接合成，已自动化时直接取蛋；建线保留同种种蜂两只，不计后续扩群和产线运行耗材。</p><p>先扣成品蛋库存，剩余蛋可孵化补活蜂。配方输入蛋可由种内繁殖产线供应；不能种内繁殖时优先用直接蜂蛋配方，否则每蛋消耗 4 只。勾选已自动化不等于已有蛋，仍会列出取蛋数。</p><p>默认按异种繁殖 → 喂养转换 → 蜂蛋 → 特殊来源选择。可切换配方；循环依赖会尝试其他路径。</p><p>每次繁殖按两只亲本各喂一次，默认按花估算，有专用饲料时优先计入。亲本和协作蜂跨步骤复用并保留一只。喂养消耗原蜂。手工模式的输入蜂蛋按每蛋消耗 4 只对应蜂折算，不额外计算制蛋设备和辅料。</p><p>勾选表示已有该步骤所需的总数。蜂库在此浏览器的不同查询间共享，不会自动扣除游戏中消耗的蜂，请手动校正。取消勾选会将该种数量清零。</p><p>仅按成功次数计。巢、机器、采蜜条件单列，不含建造成本。诱集未指定诱饵时按蜜蜂小食估算。特殊机制、空岛可达性、动态脚本与未解析材料请核对 JEI。</p>";
+  else if (mode === "store") {
+    const saved = new Set([
+      ...Object.keys(state.stock),
+      ...Object.keys(state.eggStock),
+      ...Object.keys(state.lines),
+    ]);
+    const keys = [
+      ...new Set([...saved, ...Object.keys(report.rows), ...Object.keys(book)]),
+    ].filter((k) => book[k]);
+    drawer.innerHTML = `<p class="muted">活蜂、蜂蛋和产线分别保存。修改后即时重算，不自动消耗库存。</p>
+      <input id="stock-search" type="search" aria-label="筛选蜂种" placeholder="查找蜂种或 ID">
+      <div id="stock-list">${keys.map((k) => `<div class="stock-row" data-key="${esc(k)}"><button class="entry" data-go="${esc(k)}">${icon(k, 24)}${name(k)}</button>${inventory(k)}</div>`).join("")}</div>
+      <button id="clear">清空蜂库</button>`;
+    $("#stock-search").oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      for (const el of document.querySelectorAll(".stock-row"))
+        el.hidden = !(el.dataset.key + book[el.dataset.key].name)
+          .toLowerCase()
+          .includes(q);
+    };
+  } else {
+    const a = state.past;
     drawer.innerHTML =
-      '<p class="muted">仅保存在当前浏览器。勾选后，其它查询也会扣减已有数量。</p>' +
+      '<p class="muted">点击蜂名恢复该次查询的计算模式与目标。</p>' +
       a
         .filter((x) => book[x.k])
         .map(
-          ({ k, n }) =>
-            `<div class="line">${check(k, n)}<button class="entry" data-go="${esc(k)}" data-n="${history ? n : 1}">${icon(k, 29)}${name(k)}</button>${history ? `<b>× ${fmt(n)}</b><button aria-label="移除历史" data-del="${esc(k)}">×</button>` : `<input aria-label="${name(k)}库存" type="number" value="${n}" min="0" data-stock="${esc(k)}">`}</div>`,
+          ({ k, n, goal = "manual" }) =>
+            `<div class="line">${goal === "manual" ? check(k, n) : ""}<button class="entry" data-go="${esc(k)}" data-goal="${esc(goal)}" data-n="${n}">${icon(k, 29)}${name(k)}</button><b>${goal === "line" ? "建立产线" : fmt(n) + (goal === "eggs" ? " 个蛋" : " 只")}</b><button aria-label="移除历史" data-del="${esc(k)}">×</button></div>`,
         )
         .join("") +
-      (a.length
-        ? '<button id="clear">清空' + (history ? "历史" : "蜂库") + "</button>"
-        : "<p>暂无记录</p>");
+      (a.length ? '<button id="clear">清空历史</button>' : "<p>暂无记录</p>");
   }
   if (!dialog.open) dialog.showModal();
 }
@@ -371,8 +490,12 @@ document.addEventListener("click", async (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.go) {
-    go(d.go, d.n || 1);
+    go(d.go, d.n || 1, d.goal || state.goal);
     if (el.closest(".genetics")) $(".grid").scrollIntoView({ block: "start" });
+    return;
+  }
+  if (d.mode) {
+    go(root, qty, d.mode === "auto" ? "eggs" : d.mode);
     return;
   }
   if (d.adjust) go(root, qty + Number(d.adjust));
@@ -390,18 +513,39 @@ document.addEventListener("click", async (e) => {
     panel("history");
   }
   if (el.classList.contains("close")) dialog.close();
-  if (["history", "store"].includes(el.id)) panel(el.id);
+  if (["history", "store"].includes(el.id) && report) panel(el.id);
   if (["help", "rules"].includes(el.id)) panel("help");
   if (el.id === "clear" && confirm("确认清空？")) {
     if (dialog.dataset.mode === "history") state.past = [];
-    else state.stock = {};
+    else {
+      state.stock = {};
+      state.lines = {};
+      state.eggStock = {};
+    }
     save();
     render();
     panel(dialog.dataset.mode);
   }
   if (el.id === "copy") {
     const text = [
-      book[root].name + " × " + qty,
+      book[root].name +
+        (report.building
+          ? " · 建立产线（2 只种蜂）"
+          : (report.auto ? "蛋" : "") + " × " + qty),
+      ...(report.auto
+        ? [
+            action(report.rows[root]),
+            ...Object.entries(report.eggs).map(
+              ([k, n]) =>
+                book[k].name +
+                "蛋 × " +
+                n +
+                " · 缺 " +
+                report.rows[k].missing +
+                (report.rows[k].ready ? "（产线取蛋）" : ""),
+            ),
+          ]
+        : []),
       ...Object.entries(report.materials).map(([k, n]) => k + " × " + n),
       "设备：" + report.gear.join("、"),
       ...report.steps.map(
@@ -410,10 +554,10 @@ document.addEventListener("click", async (e) => {
           1 +
           ". " +
           book[k].name +
-          " × " +
-          report.rows[k].left +
-          " · " +
-          report.rows[k].r.kind,
+          (report.auto
+            ? " · " + action(report.rows[k])
+            : " × " + report.rows[k].left) +
+          (report.rows[k].times ? " · " + report.rows[k].r.kind : ""),
       ),
     ].join("\n");
     try {
@@ -441,6 +585,9 @@ document.addEventListener("change", (e) => {
   if (el.id === "qty") go(root, el.value);
   if (d.done) setStock(d.done, el.checked ? d.total : 0);
   if (d.stock) setStock(d.stock, el.value);
+  if (d.egg) setStock(d.egg, el.value, state.eggStock);
+  if (d.eggDone) setStock(d.eggDone, el.checked ? d.total : 0, state.eggStock);
+  if (d.line) setStock(d.line, el.checked ? 1 : 0, state.lines);
   if (d.opt) {
     state.choice[d.opt] = el.value;
     save();
@@ -448,7 +595,7 @@ document.addEventListener("change", (e) => {
     if (report.rows[d.opt]?.r.id !== el.value)
       toast("该配方会形成循环，已改用其它来源");
   }
-  if (dialog.open) panel(dialog.dataset.mode);
+  if (dialog.open && dialog.dataset.mode === "history") panel("history");
 });
 fetch("/data.json")
   .then((r) => r.json())

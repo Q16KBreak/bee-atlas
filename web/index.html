@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="/theme.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>蜂谱 · 资源蜜蜂路线规划</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/site.css" />
+    <script defer src="/plan.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand"><span id="logo"></span>蜂谱</div>
+        <span class="pack"></span>
+        <div class="spacer"></div>
+        <select id="theme" aria-label="页面主题">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+        <button id="history">查询历史</button
+        ><button id="store">我的蜂库 <b id="stored">0</b></button>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <small id="count">PRODUCTIVE BEES</small>
+          <h1>想让蜜蜂生产什么？</h1>
+          <form id="search" role="search">
+            <div class="input">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="21"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6" /></svg
+              ><input
+                autocomplete="off"
+                id="q"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="matches"
+                aria-label="输入产物或蜂种"
+                placeholder="输入产物或蜂种，例如：钻石、充能钢…"
+              /><button>查路线</button>
+            </div>
+            <div
+              id="matches"
+              role="listbox"
+              aria-label="匹配的蜂种"
+              hidden
+            ></div>
+          </form>
+          <div id="quick"></div>
+        </div>
+        <div id="art" aria-hidden="true"></div>
+      </section>
+      <div id="view">正在载入整合包配方…</div>
+      <footer>
+        蜂谱 · 根据本服模组与 KubeJS 文件解析。特殊来源和动态配方请与游戏内 JEI
+        核对。<button id="help">计算规则</button>
+      </footer>
+    </main>
+    <dialog id="panel" aria-labelledby="title">
+      <div class="bar">
+        <h2 id="title"></h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <div id="drawer"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+vanilla.json
+*.jar
+*.zip
+*.log
+node_modules/
+.venv/
+.ruff_cache/
+server/
+world/
+mods/
+kubejs/
+config/

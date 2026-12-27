@@ -1,0 +1,39 @@
+services:
+  atlas:
+    image: python:3.13-alpine
+    user: "1000:1000"
+    working_dir: /app
+    environment:
+      PACK_NAME: ${PACK_NAME:-Productive Bees}
+      HOST: 0.0.0.0
+    command: [python, -B, serve.py, /pack]
+    volumes:
+      - ./web:/app/web:ro
+      - ./serve.py:/app/serve.py:ro
+      - ./catalog.py:/app/catalog.py:ro
+      - type: bind
+        source: ./vanilla.json
+        target: /app/vanilla.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PACK_DIR:-../server}/mods
+        target: /pack/mods
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PACK_DIR:-../server}/kubejs
+        target: /pack/kubejs
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PACK_DIR:-../server}/config/productivebees-server.toml
+        target: /pack/config/productivebees-server.toml
+        read_only: true
+        bind: {create_host_path: false}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    ports:
+      - '${PUBLISH:-127.0.0.1:8787}:8787'

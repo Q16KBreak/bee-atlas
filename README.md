@@ -58,8 +58,6 @@ python3 catalog.py /path/to/pack | node test.cjs
 curl -fsS http://127.0.0.1:8787/data.json | node test.cjs
 ~~~
 
-仅对天工创世 2.2 的已验证数据追加 `--tiangong-2.2` 参数，例如 `node test.cjs --tiangong-2.2`。通用检查验证依赖次序、库存和数量，不代表每项游戏机制都已人工验证。
-
 ## 许可
 
 项目原创代码和文档采用 [MIT + NO CLAUDE License 1.0](LICENSE)（`LicenseRef-MITNC-1.0`），使用[上游保留的 1.0 版本](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)。这不是标准 MIT 许可证。Minecraft、模组及其语言和配方数据由各自权利人授权，不随本项目分发。

@@ -1,9 +1,7 @@
 // Resolve dependency choices first, then combine all requests before expanding a bee.
 function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
-  const { goal, eggStock = {}, lines = {} } = options;
-  const auto = goal === "eggs" || goal === "line";
-  const building = goal === "line" && book[root].selfBreed;
-  const supplied = (k) => auto && book[k].selfBreed && !!lines[k];
+  const { eggStock = {}, lines = {} } = options;
+  const supplied = (k) => book[k].selfBreed && !!lines[k];
   const graph = {},
     path = new Set(),
     order = [],
@@ -26,7 +24,7 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
         (r) => r.kind === "喂养转换" && r.deps.some(([k]) => path.has(k)),
       );
     const priority = (r) =>
-      auto && id === root && !building && r.kind === "蜂蛋"
+      id === root && r.kind === "蜂蛋"
         ? r.id === choices[id]
           ? -20
           : -15
@@ -78,26 +76,23 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
   }
   visit(root);
   const need = (k) => (needs[k] ??= { consume: 0, keep: 0, eggs: 0 });
-  if (auto && !building) need(root).eggs = quantity;
-  else need(root).keep = building ? 2 : quantity;
+  need(root).eggs = quantity;
   const rows = {};
   for (const id of order.slice().reverse()) {
     if (!needs[id]) continue;
     const { consume, keep, eggs: requested } = needs[id];
     const r = graph[id],
       have = stock[id] || 0;
-    const stored = auto ? eggStock[id] || 0 : 0;
+    const stored = eggStock[id] || 0;
     const missing = Math.max(0, requested - stored);
     const ready = supplied(id);
     const recipeEgg = r.kind === "蜂蛋" || r.kind === "交易";
     // An intermediate egg producer needs one pair, not a pair per consumer.
     // For a finished egg order, use a direct egg recipe without hatching it.
     const line =
-      auto &&
       book[id].selfBreed &&
       (ready ||
-        (id === root && building) ||
-        (missing > 0 && (id !== root || !recipeEgg)) ||
+        (missing > 0 && (id !== root || !recipeEgg || have >= 2)) ||
         (consume > 0 &&
           consume + keep > have + Math.max(0, stored - requested)));
     const direct = !line && recipeEgg ? missing : 0;
@@ -109,11 +104,8 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
       : Math.min(Math.max(0, stored - requested), Math.max(0, total - have));
     const left = ready ? 0 : Math.max(0, total - have - hatch);
     const times = Math.ceil((left + direct) / (r.yield || 1));
-    const pending = auto
-      ? line
-        ? !ready
-        : !!(times || hatch || convert)
-      : left > 0;
+    // A breeding pair or a running line is not an egg in storage.
+    const pending = missing > 0 || (!ready && (left > 0 || hatch > 0));
     const row = (rows[id] = {
       id,
       total,
@@ -141,8 +133,7 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
         // Accept cached catalogs that encoded an egg as four consumed bees.
         if (role === "制蛋") count /= 4;
         eggs[k] = (eggs[k] || 0) + count;
-        if (auto) need(k).eggs += count;
-        else need(k).consume += count * 4;
+        need(k).eggs += count;
         row.children.push({ k, count, role: "蜂蛋" });
         continue;
       }
@@ -164,9 +155,9 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
     materials,
     gear: [...gear],
     eggs,
-    auto,
-    building,
-    setup: steps.filter((k) => rows[k].line),
+    setup: steps.filter(
+      (k) => rows[k].line && !rows[k].ready && rows[k].left > 0,
+    ),
   };
 }
 if (typeof module !== "undefined") module.exports = plan;

@@ -425,9 +425,10 @@ form {
   gap: 14px;
 }
 .modes,
+.stock-title,
 .inventory,
 .inventory label,
-.line-check {
+.owned {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -440,18 +441,37 @@ form {
 .modes {
   margin: 0 0 18px;
 }
-.modes .tabs {
-  border: 1px solid var(--line);
+.edits {
+  display: flex;
+  gap: 8px;
+}
+.edits button {
+  color: var(--accent);
+  background: var(--mint);
+  border: 1px solid var(--mintLine);
+}
+.edits button:disabled {
   background: var(--soft);
-}
-.modes .tabs .on {
-  background: #22654f;
-  color: white;
-  text-decoration: none;
-}
-.modes button:disabled {
+  color: var(--muted);
+  border-color: var(--line);
   cursor: not-allowed;
-  text-decoration: line-through;
+}
+#drawer .edits {
+  margin-bottom: 10px;
+}
+.stock-count.egg-count {
+  flex: none;
+  color: var(--gold);
+}
+.egg-count button {
+  color: inherit;
+  background: var(--goldSoft);
+  padding: 4px 9px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.egg-count button:hover {
+  outline: 1px solid currentColor;
 }
 .inventory {
   padding: 8px 0;
@@ -460,18 +480,56 @@ form {
 .inventory input[type="number"] {
   width: 78px;
 }
-.line-check {
+.owned {
   white-space: nowrap;
   font-size: 13px;
   color: var(--accent);
   cursor: pointer;
 }
-.nodeTop .line-check {
-  order: 1;
+.stock-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
 }
-.nodeTop b {
-  white-space: normal;
+.stock-count input {
+  width: 68px;
+  padding: 4px;
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  text-align: center;
+}
+.job-action {
+  font-size: 14px;
+  color: var(--accent);
+  margin-top: 6px;
+}
+.inventory select {
+  margin: 0;
+  width: auto;
+}
+.production .line {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.production .line span {
+  min-width: 80px;
   overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .stock-count input {
+    width: 54px;
+  }
+  .owned,
+  .stock-count {
+    font-size: 12px;
+  }
+  .stock-count {
+    margin-left: auto;
+  }
 }
 .production .line span {
   flex: 1;

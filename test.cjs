@@ -16,10 +16,10 @@ for (const k of Object.keys(bees)) {
     for (const { k: child } of row.children)
       assert(result.rows[child].step < row.step);
   }
-  assert.equal(plan(bees, k, 3, { [k]: 3 }).steps.length, 0);
+  assert.equal(result.rows[k].requested, 3);
 
   const order = (options = {}, stock = {}) =>
-    plan(bees, k, 3, stock, {}, { goal: "eggs", ...options });
+    plan(bees, k, 3, stock, {}, options);
   const auto = order();
   assert.equal(auto.rows[k].requested, 3);
   assert.equal(order({ eggStock: { [k]: 3 } }).steps.length, 0);
@@ -38,19 +38,14 @@ for (const k of Object.keys(bees)) {
       assert(auto.rows[child.k].step < row.step, id);
   }
   if (bees[k].selfBreed) {
-    const setup = order({ goal: "line" });
-    assert.equal(setup.rows[k].total, 2);
-    assert.equal(
-      order({ goal: "line", eggStock: { [k]: 1 } }, { [k]: 1 }).rows[k].left,
-      0,
-    );
-    assert.deepEqual(order({ goal: "line" }, { [k]: 2 }).setup, [k]);
+    const pair = order({ eggStock: { [k]: 1 } }, { [k]: 2 });
+    assert.equal(pair.rows[k].missing, 2);
+    assert.equal(pair.rows[k].pending, true);
+    assert.deepEqual(pair.materials, {});
     const ready = order({ lines: { [k]: true } });
-    assert.deepEqual(ready.steps, []);
+    assert.deepEqual(ready.steps, [k]);
     assert.equal(ready.rows[k].missing, 3);
     assert.deepEqual(ready.materials, {});
   }
 }
-console.log(
-  `通过 ${Object.keys(bees).length} 种蜜蜂的手工、成品蛋、建线和库存检查`,
-);
+console.log(`通过 ${Object.keys(bees).length} 种蜜蜂的成品蛋、活蜂和库存检查`);

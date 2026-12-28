@@ -1,6 +1,48 @@
+// Productive Bees 13.14.0: one type gene per bee, uniform integer purity
+// 10..37 at typeGenePurity=33. The indexer keeps overflow between eggs.
+function beesForEggs(eggs) {
+  if (!eggs) return 0;
+  const target = 100 * eggs;
+  function enough(n) {
+    if (37 * n < target) return false;
+    if (10 * n >= target) return true;
+    // Discrete Fourier inversion of the sum of n uniform rolls. Use a
+    // square wave with its rising edge between target-1 and target. Its
+    // next edges lie outside the support or >140 sqrt(n) from the mean
+    // (Hoeffding tail < 1e-23), keeping even large orders inexpensive.
+    const offset = 23.5 * n - target + 0.5;
+    const radius = Math.min(13.5 * n, 140 * Math.sqrt(n));
+    const half = 2 * Math.ceil((Math.abs(offset) + radius + 1) / 2);
+    let probability = 0.5;
+    for (let k = 1; k < half; k += 2) {
+      const angle = Math.PI * k / half;
+      const sine = Math.sin(angle / 2);
+      const roll = Math.sin(14 * angle) / (28 * sine);
+      probability += Math.sin(offset * angle) * roll ** n / (half * sine);
+    }
+    return probability >= 0.95;
+  }
+  // The distribution is symmetric; below the mean requirement cannot suffice.
+  let low = Math.ceil(target / 23.5);
+  let high = low + Math.ceil(3 * Math.sqrt(low)) + 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (enough(mid)) high = mid;
+    else low = mid + 1;
+  }
+  return low;
+}
+
 // Resolve dependency choices first, then combine all requests before expanding a bee.
 function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
   const { eggStock = {}, lines = {} } = options;
+  // A recipe producing an egg does not mean another recipe consumes it.
+  const breedingTargets = new Set();
+  for (const bee of Object.values(book))
+    for (const route of bee.routes)
+      for (const [id, , role] of route.deps)
+        if (book[id]?.selfBreed && (role === "蜂蛋" || role === "制蛋"))
+          breedingTargets.add(id);
   const supplied = (k) => book[k].selfBreed && !!lines[k];
   const graph = {},
     path = new Set(),
@@ -76,7 +118,8 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
   }
   visit(root);
   const need = (k) => (needs[k] ??= { consume: 0, keep: 0, eggs: 0 });
-  need(root).eggs = quantity;
+  if (breedingTargets.has(root)) need(root).eggs = quantity;
+  else need(root).keep = quantity;
   const rows = {};
   for (const id of order.slice().reverse()) {
     if (!needs[id]) continue;
@@ -90,13 +133,14 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
     // An intermediate egg producer needs one pair, not a pair per consumer.
     // For a finished egg order, use a direct egg recipe without hatching it.
     const line =
-      book[id].selfBreed &&
+      breedingTargets.has(id) &&
       (ready ||
         (missing > 0 && (id !== root || !recipeEgg || have >= 2)) ||
         (consume > 0 &&
           consume + keep > have + Math.max(0, stored - requested)));
     const direct = !line && recipeEgg ? missing : 0;
-    const convert = line || recipeEgg ? 0 : missing * 4;
+    const geneBees = direct ? 0 : beesForEggs(missing);
+    const convert = line ? 0 : geneBees;
     const total = line ? 2 : consume + keep + convert;
     // Reserve eggs for explicit orders before using any surplus as live bees.
     const hatch = ready
@@ -116,6 +160,7 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
       hatch,
       direct,
       convert,
+      geneBees,
       ready,
       line,
       pending,
@@ -150,6 +195,8 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
   const steps = order.filter((k) => rows[k]?.pending);
   steps.forEach((k, i) => (rows[k].step = i + 1));
   return {
+    breedingTargets,
+    graph,
     rows,
     steps,
     materials,
@@ -160,4 +207,4 @@ function plan(book, root, quantity, stock = {}, choices = {}, options = {}) {
     ),
   };
 }
-if (typeof module !== "undefined") module.exports = plan;
+if (typeof module !== "undefined") module.exports = Object.assign(plan, { beesForEggs });

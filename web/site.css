@@ -441,6 +441,14 @@ form {
 .modes {
   margin: 0 0 18px;
 }
+.ancestry-toggle {
+  color: var(--accent);
+  border: 1px solid var(--mintLine);
+  background: var(--soft);
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.ancestor .nodeTop { flex-wrap: wrap; }
 .edits {
   display: flex;
   gap: 8px;
@@ -458,6 +466,17 @@ form {
 }
 #drawer .edits {
   margin-bottom: 10px;
+}
+.egg-quantity {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+.egg-quantity small {
+  cursor: help;
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .stock-count.egg-count {
   flex: none;
@@ -802,6 +821,24 @@ code {
   font-size: 13px;
   background: var(--soft);
   border-style: dashed;
+}
+details.ref { margin-left: 0; }
+.ref > summary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ref > summary::-webkit-details-marker { display: none; }
+.ref-toggle { margin-left: auto; color: var(--accent); white-space: nowrap; }
+.ref-toggle::before { content: "▸ "; }
+.ref[open] .ref-toggle::before { content: "▾ "; }
+.ref-method { margin-top: 9px; line-height: 1.7; color: var(--text); }
+.ref-method:first-of-type { padding-top: 9px; border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: no-preference) {
+  .ref[open] .ref-method { animation: reveal-method 180ms ease-out; }
+  @keyframes reveal-method { from { opacity: 0; transform: translateY(-3px); } }
 }
 .line {
   padding: 11px 0;

@@ -209,9 +209,19 @@ def label(x):
     return extra.get(x.split(":")[-1], x)
 
 
-def bee_name(b):
+# A client resource pack overrides bundled translations, never server recipes.
+original_names = {k: v for k, v in lang.items() if k.startswith("entity.")}
+client_pack = Path(__file__).with_name("client-lang.zip")
+if client_pack.is_file():
+    with zipfile.ZipFile(client_pack) as z:
+        for path in sorted(z.namelist()):
+            if re.fullmatch(r"assets/[^/]+/lang/zh_cn\.json", path):
+                lang.update(json.loads(z.read(path)))
+
+
+def bee_name(b, translations=lang):
     k = "entity." + b.replace(":", ".")
-    return lang.get(k, lang.get(k + "_bee", b.split(":")[-1].replace("_", " ") + "蜂"))
+    return translations.get(k, translations.get(k + "_bee", b.split(":")[-1].replace("_", " ") + "蜂"))
 
 
 def material(x):
@@ -352,6 +362,9 @@ def node(b):
             "routes": [],
             "products": [],
         }
+        old_name = bee_name(b, original_names)
+        if old_name != book[b]["name"]:
+            book[b]["aliases"] = [old_name]
     return book[b]
 
 
@@ -371,6 +384,7 @@ def product(b, x, mode):
         node(b)["products"].append(p)
 
 
+nest_pools = collections.defaultdict(list)
 for rid, r in recipes.items():
     if (
         rid in banned
@@ -455,6 +469,9 @@ for rid, r in recipes.items():
         for x in [r["bee"]] if fish else r["results"]:
             if x not in defs or x in active:
                 node(x)["routes"].append(route)
+                if not fish:
+                    pool = json.dumps([r["ingredient"], r.get("spawn_item", {"item": P + "honey_treat"})], sort_keys=True)
+                    nest_pools[pool].append((x, route, set(arr(where))))
         continue
     elif typ == "advanced_beehive":
         for x in arr(r["ingredient"]):
@@ -619,6 +636,23 @@ for key, parent, hint in [
             }
         )
 order.append("特殊")
+# Count distinct active species, not recipe files. An unrestricted nest can
+# have additional competitors in a specific biome, so prefer its worst case.
+for pool in nest_pools.values():
+    for _, route, biomes in pool:
+        if "competition" in route:
+            continue
+        locations = biomes or ({None} | set().union(*(places for _, _, places in pool)))
+        counts = [
+            len({bee for bee, _, allowed in pool if not allowed or place in allowed}) - 1
+            for place in locations
+        ]
+        low, high = min(counts), max(counts)
+        route["competition"] = high
+        route["competitionLabel"] = (
+            "无竞争" if high == 0 else f"竞争 {high} 种" if low == high else f"竞争 {low}–{high} 种（随群系）"
+        )
+        route["notes"].append(route["competitionLabel"])
 for b, info in book.items():
     info["traits"] = list(defs.get(b, {}).get("attributes", {}).values())
     if "behavior.nocturnal" in info["traits"]:
@@ -628,7 +662,7 @@ for b, info in book.items():
             "可能受伤，备好蜜蜂小食。"
         )
 for v in list(book.values()):
-    v["routes"].sort(key=lambda r: order.index(r["kind"]))
+    v["routes"].sort(key=lambda r: (order.index(r["kind"]), r.get("competition", 0)))
     for r in v["routes"]:
         for b, _, _ in r["deps"]:
             node(b)
